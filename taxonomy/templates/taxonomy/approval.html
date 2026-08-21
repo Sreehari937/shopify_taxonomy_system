@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Taxonomy Review — Specimen Queue</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper:      #FAF8F4;
+    --paper-dim:  #F0EDE6;
+    --ink:        #1C1A16;
+    --ink-dim:    #6B6558;
+    --rule:       #DAD4C6;
+    --accent:     #1F4D45;   /* deep ledger-green, primary actions */
+    --accent-dim: #E3EAE7;
+    --review:     #A8703A;   /* amber-brown, needs review */
+    --review-dim: #F5EAD9;
+    --approved:   #2F6B4F;
+    --approved-dim: #E3EFE8;
+    --rejected:   #8C3B2E;
+    --rejected-dim: #F5E4E0;
+    --shadow: 0 1px 2px rgba(28,26,22,0.06), 0 4px 16px rgba(28,26,22,0.05);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .serif { font-family: 'Source Serif 4', Georgia, serif; }
+  .mono  { font-family: 'IBM Plex Mono', 'SF Mono', Consolas, monospace; }
+
+  /* ---- Header / Ledger bar ---- */
+  header {
+    display: flex; align-items: baseline; justify-content: space-between;
+    padding: 22px 32px 16px; border-bottom: 1px solid var(--rule);
+    background: var(--paper);
+  }
+  header .title { display: flex; align-items: baseline; gap: 14px; }
+  header h1 { font-family: 'Source Serif 4', Georgia, serif; font-weight: 600; font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  header .subtitle { color: var(--ink-dim); font-size: 12.5px; letter-spacing: 0.02em; text-transform: uppercase; }
+  #job-status { font-size: 12px; color: var(--ink-dim); text-align: right; }
+  #job-status .bar { width: 180px; height: 4px; background: var(--paper-dim); border-radius: 2px; overflow: hidden; margin-top: 5px; display: inline-block; vertical-align: middle; }
+  #job-status .bar-fill { height: 100%; background: var(--accent); transition: width 0.4s ease; }
+
+  /* ---- Layout ---- */
+  .layout { display: grid; grid-template-columns: minmax(360px, 460px) 1fr; height: calc(100vh - 73px); }
+  .queue-col { border-right: 1px solid var(--rule); display: flex; flex-direction: column; overflow: hidden; }
+  .detail-col { overflow-y: auto; padding: 32px 40px; }
+
+  /* ---- Filters ---- */
+  .filters { padding: 14px 20px; border-bottom: 1px solid var(--rule); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .filters input[type=search] {
+    flex: 1; min-width: 120px; padding: 7px 10px; border: 1px solid var(--rule); border-radius: 5px;
+    background: white; font-size: 13px; font-family: inherit; color: var(--ink);
+  }
+  .chip {
+    padding: 5px 11px; border-radius: 100px; font-size: 12px; border: 1px solid var(--rule);
+    background: white; color: var(--ink-dim); cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  .chip:hover { border-color: var(--ink-dim); }
+  .chip.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+  /* ---- Queue list ---- */
+  .queue-list { overflow-y: auto; flex: 1; }
+  .queue-item {
+    padding: 13px 20px; border-bottom: 1px solid var(--rule); cursor: pointer; position: relative;
+    display: flex; gap: 12px; align-items: flex-start;
+  }
+  .queue-item:hover { background: var(--paper-dim); }
+  .queue-item.selected { background: var(--accent-dim); }
+  .queue-item.selected::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
+  .queue-item .idx { font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; color: var(--ink-dim); width: 26px; padding-top: 2px; flex-shrink: 0; text-align: right; }
+  .queue-item .body { flex: 1; min-width: 0; }
+  .queue-item .row1 { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .queue-item .qtitle { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .queue-item .cat { font-size: 12px; color: var(--ink-dim); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .conf-badge {
+    font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 500; padding: 1px 6px;
+    border-radius: 4px; flex-shrink: 0;
+  }
+  .conf-high   { background: var(--approved-dim); color: var(--approved); }
+  .conf-mid    { background: var(--review-dim); color: var(--review); }
+  .conf-low    { background: var(--rejected-dim); color: var(--rejected); }
+
+  .queue-empty, .queue-loading { padding: 40px 20px; text-align: center; color: var(--ink-dim); font-size: 13px; }
+
+  /* pagination footer */
+  .pager { padding: 10px 20px; border-top: 1px solid var(--rule); display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--ink-dim); }
+  .pager button { background: none; border: 1px solid var(--rule); border-radius: 5px; padding: 5px 10px; cursor: pointer; color: var(--ink); font-size: 12px; }
+  .pager button:disabled { opacity: 0.35; cursor: default; }
+
+  /* ---- Detail panel ---- */
+  .placeholder { color: var(--ink-dim); padding-top: 60px; text-align: center; font-size: 13.5px; }
+  .specimen-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 4px; }
+  .specimen-title { font-family: 'Source Serif 4', Georgia, serif; font-size: 24px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 4px; }
+  .specimen-meta { color: var(--ink-dim); font-size: 12.5px; font-family: 'IBM Plex Mono', monospace; }
+  .status-pill { font-size: 11px; padding: 3px 10px; border-radius: 100px; font-weight: 500; letter-spacing: 0.02em; white-space: nowrap; }
+  .status-CLASSIFIED { background: var(--approved-dim); color: var(--approved); }
+  .status-NEEDS_REVIEW { background: var(--review-dim); color: var(--review); }
+  .status-REJECTED { background: var(--rejected-dim); color: var(--rejected); }
+  .status-APPROVED { background: var(--approved-dim); color: var(--approved); }
+
+  .images { display: flex; gap: 10px; margin: 18px 0; overflow-x: auto; }
+  .images img { height: 110px; width: 110px; object-fit: cover; border-radius: 6px; border: 1px solid var(--rule); background: var(--paper-dim); }
+
+  .section { margin-top: 26px; }
+  .section-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-dim); margin-bottom: 10px; font-weight: 600; }
+
+  .taxon-path { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-family: 'IBM Plex Mono', monospace; font-size: 13px; }
+  .taxon-path .seg { padding: 3px 8px; background: var(--paper-dim); border-radius: 4px; }
+  .taxon-path .sep { color: var(--rule); }
+  .confidence-gauge { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .confidence-gauge .track { flex: 1; height: 7px; background: var(--paper-dim); border-radius: 4px; overflow: hidden; }
+  .confidence-gauge .fill { height: 100%; border-radius: 4px; }
+  .confidence-gauge .num { font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600; width: 52px; text-align: right; }
+
+  .alt-list { display: flex; flex-direction: column; gap: 6px; }
+  .alt-row {
+    display: flex; justify-content: space-between; align-items: center; padding: 9px 12px;
+    border: 1px solid var(--rule); border-radius: 6px; cursor: pointer; font-size: 13px;
+  }
+  .alt-row:hover { border-color: var(--accent); }
+  .alt-row.chosen { border-color: var(--accent); background: var(--accent-dim); }
+  .alt-row .alt-conf { font-family: 'IBM Plex Mono', monospace; color: var(--ink-dim); font-size: 12px; }
+
+  .attr-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .attr-table td { padding: 7px 4px; border-bottom: 1px solid var(--rule); }
+  .attr-table td:first-child { color: var(--ink-dim); width: 40%; }
+  .attr-table td:last-child { font-family: 'IBM Plex Mono', monospace; }
+
+  textarea#notes {
+    width: 100%; min-height: 64px; padding: 10px; border: 1px solid var(--rule); border-radius: 6px;
+    font-family: inherit; font-size: 13px; resize: vertical; background: white;
+  }
+
+  .actions { display: flex; gap: 10px; margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--rule); }
+  .btn {
+    padding: 10px 18px; border-radius: 6px; font-size: 13.5px; font-weight: 500; cursor: pointer;
+    border: 1px solid transparent; font-family: inherit; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn-approve { background: var(--accent); color: white; }
+  .btn-approve:hover { background: #163830; }
+  .btn-reject { background: white; border-color: var(--rejected); color: var(--rejected); }
+  .btn-reject:hover { background: var(--rejected-dim); }
+  .btn-ghost { background: none; border-color: var(--rule); color: var(--ink-dim); }
+  .btn-ghost:hover { border-color: var(--ink-dim); color: var(--ink); }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+  .kbd { font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; background: rgba(255,255,255,0.25); padding: 1px 5px; border-radius: 3px; margin-left: 2px; }
+  .btn-reject .kbd, .btn-ghost .kbd { background: var(--paper-dim); color: var(--ink-dim); }
+
+  /* toast */
+  #toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--ink); color: var(--paper); padding: 10px 20px; border-radius: 7px;
+    font-size: 13px; opacity: 0; pointer-events: none; transition: all 0.25s ease; box-shadow: var(--shadow);
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  ::-webkit-scrollbar { width: 9px; height: 9px; }
+  ::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title">
+    <h1>Specimen Queue</h1>
+    <span class="subtitle">Taxonomy Review</span>
+  </div>
+  <div id="job-status">
+    <input type="number" id="upload-id-input" placeholder="upload batch id" style="width:110px; padding:4px 7px; font-size:11px; border:1px solid var(--rule); border-radius:4px; font-family:'IBM Plex Mono',monospace;">
+    <div id="job-status-detail" style="margin-top:4px;">no batch tracked</div>
+  </div>
+</header>
+
+<div class="layout">
+  <div class="queue-col">
+    <div class="filters">
+      <input type="search" id="search" placeholder="Search title, SKU, brand…">
+      <span class="chip active" data-status="NEEDS_REVIEW">Needs review</span>
+      <span class="chip" data-status="CLASSIFIED">Classified</span>
+      <span class="chip" data-status="">All</span>
+    </div>
+    <div class="queue-list" id="queue-list">
+      <div class="queue-loading">Loading…</div>
+    </div>
+    <div class="pager">
+      <button id="prev-page">← Prev</button>
+      <span id="page-info">—</span>
+      <button id="next-page">Next →</button>
+    </div>
+  </div>
+
+  <div class="detail-col" id="detail-col">
+    <div class="placeholder">Select a specimen from the queue to inspect it.</div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const API = '/api';
+let state = {
+  status: 'NEEDS_REVIEW',
+  search: '',
+  page: 1,
+  pageSize: 50,
+  count: 0,
+  items: [],
+  selectedId: null,
+  selectedDetail: null,
+  chosenOverrideCategoryId: null,
+};
+
+function fmtConf(c) {
+  return (c === null || c === undefined) ? '—' : c.toFixed(1);
+}
+function confClass(c) {
+  if (c === null || c === undefined) return 'conf-low';
+  if (c >= 70) return 'conf-high';
+  if (c >= 40) return 'conf-mid';
+  return 'conf-low';
+}
+function confColor(c) {
+  if (c === null || c === undefined) return 'var(--rejected)';
+  if (c >= 70) return 'var(--approved)';
+  if (c >= 40) return 'var(--review)';
+  return 'var(--rejected)';
+}
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, {
+    credentials: 'omit',
+    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    ...opts,
+  });
+  if (!res.ok) {
+    let detail = res.statusText;
+    try { detail = (await res.json()).detail || JSON.stringify(await res.json()); } catch (e) {}
+    throw new Error(`${res.status} ${detail}`);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+// ---------- Job status bar ----------
+async function refreshLatestJob() {
+  const el = document.getElementById('job-status-detail');
+  const uploadId = document.getElementById('upload-id-input').value;
+  if (!uploadId) { el.textContent = 'no batch tracked'; return; }
+  try {
+    const job = await api(`/uploads/${uploadId}/job/`);
+    const pct = job.progress_pct != null ? job.progress_pct.toFixed(0) : 0;
+    el.innerHTML = `${job.status} · ${job.processed_items}/${job.total_items} (${job.failed_items} failed)
+      <div class="bar"><div class="bar-fill" style="width:${pct}%"></div></div>`;
+  } catch (e) {
+    el.textContent = 'no job found for that upload id';
+  }
+}
+document.getElementById('upload-id-input').addEventListener('input', () => {
+  const val = document.getElementById('upload-id-input').value;
+  if (val) localStorage.setItem('taxonomy-review-upload-id', val);
+  refreshLatestJob();
+});
+const savedUploadId = localStorage.getItem('taxonomy-review-upload-id');
+if (savedUploadId) document.getElementById('upload-id-input').value = savedUploadId;
+setInterval(refreshLatestJob, 4000);
+refreshLatestJob();
+
+
+// ---------- Queue list ----------
+function buildQueryString() {
+  const params = new URLSearchParams();
+  if (state.status) params.set('status', state.status);
+  if (state.search) params.set('search', state.search);
+  params.set('page', state.page);
+  params.set('page_size', state.pageSize);
+  return params.toString();
+}
+
+async function loadQueue() {
+  const listEl = document.getElementById('queue-list');
+  listEl.innerHTML = '<div class="queue-loading">Loading…</div>';
+  try {
+    const data = await api(`/products/?${buildQueryString()}`);
+    state.items = data.results || data; // supports paginated or plain list
+    state.count = data.count != null ? data.count : state.items.length;
+    renderQueue();
+    renderPager();
+  } catch (e) {
+    listEl.innerHTML = `<div class="queue-empty">Couldn't load queue.<br><span class="mono" style="font-size:11px">${e.message}</span></div>`;
+  }
+}
+
+function renderQueue() {
+  const listEl = document.getElementById('queue-list');
+  if (!state.items.length) {
+    listEl.innerHTML = '<div class="queue-empty">Nothing here. Try a different filter.</div>';
+    return;
+  }
+  listEl.innerHTML = state.items.map((p, i) => `
+    <div class="queue-item ${p.id === state.selectedId ? 'selected' : ''}" data-id="${p.id}">
+      <div class="idx">${String((state.page - 1) * state.pageSize + i + 1).padStart(3, '0')}</div>
+      <div class="body">
+        <div class="row1">
+          <div class="qtitle">${escapeHtml(p.title || '(untitled)')}</div>
+          <div class="conf-badge ${confClass(p.classification_confidence)}">${fmtConf(p.classification_confidence)}</div>
+        </div>
+        <div class="cat">${escapeHtml(p.category_name || 'no category suggested')}</div>
+      </div>
+    </div>
+  `).join('');
+  listEl.querySelectorAll('.queue-item').forEach(el => {
+    el.addEventListener('click', () => selectProduct(parseInt(el.dataset.id)));
+  });
+}
+
+function renderPager() {
+  const totalPages = Math.max(1, Math.ceil(state.count / state.pageSize));
+  document.getElementById('page-info').textContent = `Page ${state.page} of ${totalPages} · ${state.count} total`;
+  document.getElementById('prev-page').disabled = state.page <= 1;
+  document.getElementById('next-page').disabled = state.page >= totalPages;
+}
+
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s == null ? '' : s;
+  return d.innerHTML;
+}
+
+// ---------- Detail panel ----------
+async function selectProduct(id) {
+  state.selectedId = id;
+  state.chosenOverrideCategoryId = null;
+  renderQueue();
+  const col = document.getElementById('detail-col');
+  col.innerHTML = '<div class="placeholder">Loading specimen…</div>';
+  try {
+    const p = await api(`/products/${id}/`);
+    state.selectedDetail = p;
+    renderDetail(p);
+  } catch (e) {
+    col.innerHTML = `<div class="placeholder">Couldn't load this item.<br>${e.message}</div>`;
+  }
+}
+
+function taxonPath(fullName) {
+  if (!fullName) return '<span class="seg" style="color:var(--ink-dim)">uncategorized</span>';
+  const parts = fullName.split('>').map(s => s.trim());
+  return parts.map((part, i) =>
+    `<span class="seg">${escapeHtml(part)}</span>` + (i < parts.length - 1 ? '<span class="sep">›</span>' : '')
+  ).join('');
+}
+
+function renderDetail(p) {
+  const c = p.classification;
+  const status = c ? c.status : 'NEEDS_REVIEW';
+  const conf = c ? c.confidence : null;
+  const col = document.getElementById('detail-col');
+
+  const altRows = (c && c.alternatives || []).map(alt => `
+    <div class="alt-row ${state.chosenOverrideCategoryId === alt.category.id ? 'chosen' : ''}" data-cat-id="${alt.category.id}">
+      <span>${escapeHtml(alt.category.full_name)}</span>
+      <span class="alt-conf">${fmtConf(alt.confidence)}</span>
+    </div>
+  `).join('') || '<div style="color:var(--ink-dim); font-size:13px;">No alternatives recorded.</div>';
+
+  const attrRows = (c && c.attribute_values || []).map(a => `
+    <tr><td>${escapeHtml(a.attribute_name)}</td><td>${escapeHtml(a.value_name || a.free_text_value || '—')}</td></tr>
+  `).join('') || '<tr><td colspan="2" style="color:var(--ink-dim)">No attributes extracted.</td></tr>';
+
+  const images = (p.images || []).map(img => `<img src="${img.url}" alt="" loading="lazy" onerror="this.style.display='none'">`).join('');
+
+  col.innerHTML = `
+    <div class="specimen-header">
+      <div>
+        <h2 class="specimen-title">${escapeHtml(p.title || '(untitled)')}</h2>
+        <div class="specimen-meta">${escapeHtml(p.sku || '—')} ${p.brand ? '· ' + escapeHtml(p.brand) : ''}</div>
+      </div>
+      <span class="status-pill status-${status}">${status.replace('_', ' ')}</span>
+    </div>
+
+    ${images ? `<div class="images">${images}</div>` : ''}
+
+    <div class="section">
+      <div class="section-label">Predicted classification</div>
+      <div class="taxon-path">${taxonPath(c && c.category ? c.category.full_name : null)}</div>
+      <div class="confidence-gauge">
+        <div class="track"><div class="fill" style="width:${conf || 0}%; background:${confColor(conf)}"></div></div>
+        <div class="num">${fmtConf(conf)}</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">Alternative categories <span style="font-weight:400; text-transform:none; letter-spacing:0;">— click to override</span></div>
+      <div class="alt-list">${altRows}</div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">Extracted attributes</div>
+      <table class="attr-table"><tbody>${attrRows}</tbody></table>
+    </div>
+
+    ${p.description ? `<div class="section"><div class="section-label">Description</div><div style="font-size:13.5px; color:var(--ink-dim)">${escapeHtml(p.description)}</div></div>` : ''}
+
+    <div class="section">
+      <div class="section-label">Review notes</div>
+      <textarea id="notes" placeholder="Optional note for this decision…">${c && c.review_notes ? escapeHtml(c.review_notes) : ''}</textarea>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-approve" id="btn-approve">Approve <span class="kbd">A</span></button>
+      <button class="btn btn-reject" id="btn-reject">Reject <span class="kbd">R</span></button>
+      <button class="btn btn-ghost" id="btn-reclassify">Reclassify <span class="kbd">⇧R</span></button>
+    </div>
+  `;
+
+  col.querySelectorAll('.alt-row').forEach(row => {
+    row.addEventListener('click', () => {
+      state.chosenOverrideCategoryId = parseInt(row.dataset.catId);
+      renderDetail(p); // re-render to show selection
+    });
+  });
+  document.getElementById('btn-approve').addEventListener('click', () => submitReview(true));
+  document.getElementById('btn-reject').addEventListener('click', () => submitReview(false));
+  document.getElementById('btn-reclassify').addEventListener('click', reclassifyCurrent);
+}
+
+async function submitReview(approve) {
+  if (!state.selectedId) return;
+  const notes = document.getElementById('notes').value;
+  const body = { approve, notes };
+  if (!approve && state.chosenOverrideCategoryId) {
+    body.category_id = state.chosenOverrideCategoryId;
+  }
+  try {
+    await api(`/products/${state.selectedId}/review/`, { method: 'POST', body: JSON.stringify(body) });
+    showToast(approve ? 'Approved.' : 'Rejected.');
+    await loadQueue();
+    advanceToNextAfterAction();
+  } catch (e) {
+    showToast(`Failed: ${e.message}`);
+  }
+}
+
+async function reclassifyCurrent() {
+  if (!state.selectedId) return;
+  try {
+    await api(`/products/${state.selectedId}/reclassify/`, { method: 'POST' });
+    showToast('Reclassification queued — refresh in a moment.');
+  } catch (e) {
+    showToast(`Failed: ${e.message}`);
+  }
+}
+
+function advanceToNextAfterAction() {
+  const remaining = state.items.filter(p => p.id !== state.selectedId);
+  if (remaining.length) {
+    selectProduct(remaining[0].id);
+  } else {
+    state.selectedId = null;
+    document.getElementById('detail-col').innerHTML = '<div class="placeholder">Queue cleared for this filter. Nice work.</div>';
+  }
+}
+
+// ---------- Filters / pagination wiring ----------
+document.querySelectorAll('.chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    state.status = chip.dataset.status;
+    state.page = 1;
+    loadQueue();
+  });
+});
+
+let searchDebounce;
+document.getElementById('search').addEventListener('input', (e) => {
+  clearTimeout(searchDebounce);
+  searchDebounce = setTimeout(() => {
+    state.search = e.target.value;
+    state.page = 1;
+    loadQueue();
+  }, 300);
+});
+
+document.getElementById('prev-page').addEventListener('click', () => {
+  if (state.page > 1) { state.page--; loadQueue(); }
+});
+document.getElementById('next-page').addEventListener('click', () => {
+  state.page++; loadQueue();
+});
+
+// ---------- Keyboard shortcuts ----------
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+  if (!state.selectedId) return;
+  if (e.key === 'a' || e.key === 'A') submitReview(true);
+  if (e.key === 'r' && !e.shiftKey) submitReview(false);
+  if (e.key === 'R' && e.shiftKey) reclassifyCurrent();
+});
+
+// ---------- Init ----------
+loadQueue();
+setInterval(() => { if (state.selectedId === null) loadQueue(); }, 15000); // light auto-refresh when idle
+</script>
+</body>
+</html>

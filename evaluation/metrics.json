@@ -1,0 +1,30 @@
+{
+  "products_evaluated": 4999,
+  "accuracy": "NOT MEASURABLE - no ground-truth Shopify taxonomy labels in source data",
+  "approach_a_original_tfidf": {
+    "needs_review_count": 4006,
+    "needs_review_pct": 80.1,
+    "auto_classified_count": 993,
+    "mean_confidence_classified": 65.4,
+    "mean_confidence_all": 50.4,
+    "wrong_domain_confident_misclassifications": 31,
+    "wrong_domain_pct_of_classified": 3.1,
+    "runtime_sec_single_core": 339
+  },
+  "approach_b_improved_lexical": {
+    "needs_review_count": 3875,
+    "needs_review_pct": 77.5,
+    "auto_classified_count": 1124,
+    "mean_confidence_classified": 65.3,
+    "mean_confidence_all": 49.3,
+    "wrong_domain_confident_misclassifications": 2,
+    "wrong_domain_pct_of_classified": 0.18,
+    "runtime_sec_single_core": 381
+  },
+  "predictions_differ_a_vs_b": 1415,
+  "predictions_differ_pct": 28.3,
+  "moved_classified_to_needs_review": 41,
+  "moved_needs_review_to_classified": 172,
+  "wrong_domain_reduction_pct": 93.5,
+  "approach_c_hybrid_semantic_full_catalogue": "NOT RUN - requires huggingface.co access unavailable in this sandbox. Verified working on 12-case regression test on user internet-connected machine. Run prototype/run_full_evaluation_semantic.py to generate full numbers."
+}

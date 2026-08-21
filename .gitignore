@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Environment/secrets
+.env
+.env.*
+
+# Databases
+*.sqlite3
+*.db
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Python cache
+.pytest_cache/
+.mypy_cache/
+
+# Generated ML/cache files
+*.pkl
+*.pickle
+**/.embedding_cache/
+
+# Generated Python/cache directories
+**/__pycache__/

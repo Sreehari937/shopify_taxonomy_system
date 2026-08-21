@@ -1,0 +1,21 @@
+Django==5.0.6
+djangorestframework==3.15.1
+django-filter==24.2
+mysqlclient==2.2.4        # MariaDB driver
+celery==5.4.0
+redis==5.0.4
+scikit-learn==1.5.0       # TF-IDF baseline matcher
+scipy==1.13.1
+numpy==1.26.4
+requests==2.32.3
+Pillow==10.3.0            # image decode validation
+openpyxl==3.1.2           # XLSX ingestion support
+gunicorn==22.0.0
+
+# Real image classification (CLIP) -- see taxonomy/classification/clip_embedder.py.
+# transformers/torch already power the hybrid text backend's sentence-transformers
+# dependency below; CLIPModel/CLIPProcessor use the identical download/caching
+# mechanism, so no new network behavior to debug on top of what's already proven.
+sentence-transformers==3.0.1
+transformers==4.42.0
+torch==2.3.1
